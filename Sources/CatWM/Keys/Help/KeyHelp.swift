@@ -22,6 +22,7 @@ import SwiftUI
     var isVisible: Bool { model.shown }
 
     func install() {
+        guard fireObserver == nil else { return }
         Hotkeys.shared.onFlagsChanged = { [weak self] flags in self?.flagsChanged(Self.mods(flags)) }
         fireObserver = NotificationCenter.default.observeOnMain(
             Hotkeys.didFire, payload: { $0.userInfo?["bind"] as? KeyBinding },

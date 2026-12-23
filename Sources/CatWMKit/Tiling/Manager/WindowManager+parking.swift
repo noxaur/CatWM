@@ -40,7 +40,7 @@ extension WindowManager {
             guard let completion else { return }
             RunLoop.main.perform(inModes: [.common, .modalPanel]) { onMainThread { completion() } }
         }
-        guard config.virtualWorkspaces || !shown.isEmpty else { deliver(); return }
+        guard mayTile(), config.virtualWorkspaces || !shown.isEmpty else { deliver(); return }
         let screens = backend.screens()
         guard !screens.isEmpty else { deliver(); return }
         saveWorkspaces()

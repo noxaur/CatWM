@@ -21,6 +21,17 @@ import Testing
         return (manager, screen)
     }
 
+    @Test @MainActor func disablingGroupsWhileAccessIsDeniedSplitsExistingTabs() {
+        let (manager, screen) = manager(windows: [1, 2])
+        manager.model.joinTab(2, onto: 1)
+        manager.mayTile = { false }
+        var next = manager.config
+        next.features.subtract([.tabGroups, .tabStrips])
+        manager.apply(next, showHUD: false)
+        #expect(manager.tabs.groups.isEmpty)
+        #expect(manager.tiled(on: screen) == [1, 2])
+    }
+
     @Test @MainActor func tabsShareOneTileBelowTheirStrip() throws {
         let (manager, screen) = manager(windows: [1, 2, 3])
         manager.model.joinTab(3, onto: 1)

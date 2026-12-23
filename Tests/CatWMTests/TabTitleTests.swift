@@ -16,7 +16,7 @@ private final class TitleSurface: TilingSurface {
     func leaveMode() {}
     var keybindsActive: Bool { false }
     var keysPaused: Bool { false }
-    func setKeyTap(enabled _: Bool) {}
+    func retryKeyTap() {}
     func setKeyBinds(enabled _: Bool) {}
     func stop() {}
     func tilesDidChange(instant _: Bool) {}

@@ -44,19 +44,21 @@ extension WindowManager {
                 ControlServer.shared.stop()
             }
         }
+        defer {
+            if changed.contains(.tabGroups), !features.contains(.tabGroups) { dissolveTabs() }
+        }
         if servicesStarted, changed.contains(.tiling) {
-            if !features.contains(.tiling) { stopTiling() } else if mayTile() { startTiling() }
+            if !features.contains(.tiling) { stopTiling() } else { startTiling() }
             return
         }
         guard isStarted else { return }
         applyInputFeatures(changed)
         if changed.contains(.tabStrips) { surface.tabsDidChange(instant: true) }
-        if changed.contains(.tabGroups), !features.contains(.tabGroups) { dissolveTabs() }
     }
 
     private func applyInputFeatures(_ changed: Set<Feature>) {
         let features = config.features
-        if changed.contains(.keys) { surface.setKeyBinds(enabled: features.contains(.keys)) }
+        if changed.contains(.keys) { surface.setKeyBinds(enabled: canStartKeys) }
         if !features.contains(.mouse) {
             dockWindowPull.stop()
             dockArea.stop()

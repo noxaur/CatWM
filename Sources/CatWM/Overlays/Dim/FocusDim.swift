@@ -50,10 +50,10 @@ private typealias BlurRadiusFn = @convention(c) (Int32, UInt32, UInt32) -> Int32
     var target: CGWindowID?
     var generation = 0
     var pending = false
-    var observing = false
+    var mouseMonitor: Any?
     let fade = 0.2
     var configured: (dim: Bool, blur: Bool)?
-    var notificationObservers: [NSObjectProtocol] = []
+    var notificationObservers: [(NotificationCenter, NSObjectProtocol)] = []
 
     enum Blur {
         private static let skylight = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"

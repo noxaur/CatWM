@@ -77,8 +77,7 @@ public final class CatWMEngine {
         watcher.subscribe { [weak self] granted, changed in self?.permissionsChanged(granted, changed) }
         permissions = watcher
         manager.mayTile = { [weak watcher] in watcher?.granted.contains(.accessibility) == true }
-        manager.startServices()
-        if manager.config.features.contains(.tiling), manager.mayTile() { manager.startTiling() }
+        manager.start()
         Log.info("embed: started \(name) with \(manager.config.features.map(\.path).sorted().joined(separator: ", "))")
     }
 
@@ -109,20 +108,16 @@ public final class CatWMEngine {
         guard isRunning, !changed.isEmpty else { return }
         EventBus.shared.permissionsChanged(granted)
         guard changed.contains(.accessibility) else { return }
-        if manager.isStarted {
-            manager.setInputTaps(enabled: granted.contains(.accessibility))
-        } else if granted.contains(.accessibility), manager.config.features.contains(.tiling) {
-            manager.startTiling()
-        }
+        manager.accessibilityChanged()
     }
 
     public func stop() async {
         guard isRunning else { return }
         isRunning = false
         permissions?.stop()
-        permissions = nil
         let manager = manager
         await withCheckedContinuation { done in manager.stopTiling { done.resume() } }
+        permissions = nil
         manager.stopServices()
         Instance.embedding.scope = nil
         if claimed != nil {

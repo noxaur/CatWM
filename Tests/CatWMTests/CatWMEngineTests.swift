@@ -2,6 +2,7 @@ import AppKit
 import CatWMFakes
 @testable import CatWMKit
 import Foundation
+import os
 import Testing
 
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct CatWMEngineTests {
@@ -86,6 +87,39 @@ import Testing
         #expect(engine.snapshot().features == ["features.windows.tiling"])
         #expect(!engine.snapshot().isTiling)
         #expect(WindowManager.shared.notificationObservers.isEmpty)
+        await cleanUp(engine)
+    }
+
+    @Test func accessibilityRevocationStopsTilingUntilRegrant() async throws {
+        let allowed = OSAllocatedUnfairLock(initialState: true)
+        let paths = try #require(InstancePaths(id: "embed-test", home: home))
+        let defaults = try #require(UserDefaults(suiteName: "catwm-test-\(UUID())"))
+        let engine = CatWMEngine(paths: paths, defaults: defaults, backend: fake) {
+            allowed.withLock { $0 } ? [.accessibility] : []
+        }
+        let screen = fake.addScreen()
+        let first = fake.addWindow()
+        try engine.start(config: .text(Self.tiling))
+        let manager = WindowManager.shared
+        #expect(await fake.settle(manager))
+        let events = engine.events().filter { $0.name == "permissions.changed" }
+        var changes = events.makeAsyncIterator()
+        allowed.withLock { $0 = false }
+        #expect(await changes.next() != nil)
+        #expect(!engine.snapshot().isTiling)
+        #expect(manager.servicesStarted)
+        #expect(manager.notificationObservers.isEmpty)
+        #expect(manager.eventMonitors.isEmpty)
+        #expect(throws: CatWMEngine.EngineError.self) { try engine.perform("layout", ["layout": "wide"]) }
+        try engine.setOption("features.windows.tiling", to: false)
+        try engine.setOption("features.windows.tiling", to: true)
+        #expect(!engine.snapshot().isTiling)
+        _ = fake.addWindow()
+        allowed.withLock { $0 = true }
+        #expect(await changes.next() != nil)
+        #expect(engine.snapshot().isTiling)
+        #expect(await fake.settle(manager))
+        #expect(fake.frame(of: first).width == screen.visible.width / 2)
         await cleanUp(engine)
     }
 

@@ -31,7 +31,7 @@ import AppKit
         existingChord = made
         return made
     }
-    package var capsLockChord: CapsLockChord? { capsLock ? chord : nil }
+    package var capsLockChord: CapsLockChord? { capsLock ? existingChord : nil }
     package var swipeMonitor: Any?
     package var scrollAccum: [Int: Double] = [:]
     package var lastScrollFire: [Int: TimeInterval] = [:]

@@ -34,6 +34,7 @@ import CatWMKit
 
         let watcher = PermissionWatcher.shared
         watcher.start()
+        WindowManager.shared.mayTile = { watcher.granted.contains(.accessibility) }
         let trusted = watcher.granted.contains(.accessibility)
         if trusted {
             WindowManager.shared.start()
@@ -121,28 +122,18 @@ import CatWMKit
         }
         if changed.contains(.fullDiskAccess) { Notifications.shared.refreshSources() }
         let manager = WindowManager.shared
-        if trusted && !manager.servicesStarted {
-            Log.info("Accessibility granted")
-            manager.start()
-        } else if trusted {
-            restartInput(manager)
-        }
         if changed.contains(.accessibility) {
             Log.info("Accessibility \(trusted ? "granted" : "revoked")")
-            if manager.isStarted {
-                manager.setInputTaps(enabled: trusted)
-                if !trusted { HUD.shared.show("Keybinds off: Accessibility was turned off", on: nil) }
-            }
+            if !trusted, manager.isStarted { HUD.shared.show("Tiling off: Accessibility was turned off", on: nil) }
+            manager.accessibilityChanged()
             updateIcon()
-            if trusted { PermissionGuide.shared.granted(.accessibility) } else { Permission.accessibility.reset() }
+            if trusted { PermissionGuide.shared.granted(.accessibility) }
+        } else if trusted {
+            manager.retryInput()
         }
-    }
-
-    private func restartInput(_ manager: WindowManager) {
-        if manager.input.keys, manager.config.features.contains(.keys), !Hotkeys.shared.isActive {
-            Hotkeys.shared.restart()
+        if changed.contains(.inputMonitoring) {
+            Hotkeys.shared.existingChord?.updateMonitoring(granted.contains(.inputMonitoring))
         }
-        manager.startMouseTaps()
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {

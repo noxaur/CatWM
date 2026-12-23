@@ -50,7 +50,11 @@ extension WindowManager {
                 let before = floatingRule(of: oldRules, facts)
                 rule = floatingRule(of: newRules, facts)
                 changed = outcome(before, auto: window.autoFloating) != outcome(rule, auto: list)
-                started = updateMatchedRules(of: window, in: newRules, facts)
+                if newRules.isEmpty || mayTile() {
+                    started = updateMatchedRules(of: window, in: newRules, facts)
+                } else {
+                    markForRules(window)
+                }
             }
             window.autoFloating = list
             if changed, !tabs.isGrouped(window.id) { window.userFloating = rule }

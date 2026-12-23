@@ -24,11 +24,11 @@ extension FocusDim {
         dims = dim
         blurs = blur
         pairs.values.forEach { style($0.front); style($0.spare) }
-        if enabled && !was {
+        if enabled, notificationObservers.isEmpty, WindowManager.shared.isStarted {
             observe()
             update()
         } else if !enabled && was {
-            hideAll()
+            stop()
         }
     }
 
@@ -56,31 +56,38 @@ extension FocusDim {
     func owns(_ windowNumber: Int) -> Bool { panelNumbers.contains(windowNumber) }
 
     func observe() {
-        guard !observing else { return }
-        observing = true
+        guard notificationObservers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
-            notificationObservers.append(center.observeOnMain(name) { [weak self] in
+            notificationObservers.append((center, center.observeOnMain(name) { [weak self] in
                 self?.update()
-            })
+            }))
         }
-        notificationObservers.append(NotificationCenter.default.observeOnMain(
+        notificationObservers.append((.default, NotificationCenter.default.observeOnMain(
             NSApplication.didChangeScreenParametersNotification
         ) { [weak self] in
             self?.rebuild()
-        })
-        notificationObservers.append(NotificationCenter.default.observeOnMain(
+        }))
+        notificationObservers.append((.default, NotificationCenter.default.observeOnMain(
             NSWindow.didBecomeKeyNotification
         ) { [weak self] in
             self?.update()
-        })
-        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in self?.update() }
+        }))
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in self?.update() }
+    }
+
+    func stop() {
+        for (center, token) in notificationObservers { center.removeObserver(token) }
+        notificationObservers = []
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor = nil
+        hideAll()
     }
 
     func apply() {
-        guard enabled else { return }
+        guard enabled, WindowManager.shared.isStarted else { return }
         guard let (id, layer) = focusedWindow() else { return hideAll() }
         layoutPanels()
         let level = NSWindow.Level(rawValue: layer)

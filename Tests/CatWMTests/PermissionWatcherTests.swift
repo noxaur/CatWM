@@ -94,4 +94,32 @@ private struct ReaderState { var reads = 0, completed = false }
         #expect(await poll(15, every: 1_000_000) { refreshes == 2 })
         #expect(!watcher.isPolling)
     }
+
+    @Test func aScreenRecordingGrantCanBeRevokedBeforePreflightCatchesUp() async {
+        let accessible = OSAllocatedUnfairLock(initialState: true)
+        let recording = ScreenRecording(preflight: { false }, probe: { accessible.withLock { $0 } })
+        #expect(!(await recording.refresh()))
+        #expect(!recording.isGranted)
+        recording.watching = true
+        #expect(await recording.refresh())
+        #expect(recording.isGranted)
+        accessible.withLock { $0 = false }
+        #expect(await recording.refresh())
+        #expect(!recording.isGranted)
+        accessible.withLock { $0 = true }
+        #expect(await recording.refresh())
+        #expect(recording.isGranted)
+    }
+
+    @Test func preflightTakesOverAfterALiveScreenRecordingGrant() async {
+        let confirmed = OSAllocatedUnfairLock(initialState: false)
+        let recording = ScreenRecording(preflight: { confirmed.withLock { $0 } }, probe: { true })
+        recording.watching = true
+        #expect(await recording.refresh())
+        confirmed.withLock { $0 = true }
+        #expect(await recording.refresh())
+        #expect(recording.isGranted)
+        confirmed.withLock { $0 = false }
+        #expect(!recording.isGranted)
+    }
 }

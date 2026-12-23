@@ -36,7 +36,7 @@ struct AppSurface: TilingSurface {
         CursorActions.shared.install()
         Switcher.shared.install()
         startKeyTap(manager)
-        Notifications.shared.installBuiltIn()
+        if !Notifications.shared.hasSources { Notifications.shared.installBuiltIn() }
         HUD.shared.prepare(text: manager.currentWorkspace ?? "1", layout: manager.config.layouts.first)
     }
 
@@ -98,7 +98,7 @@ struct AppSurface: TilingSurface {
         DispatchQueue.main.asyncAfter( // style-ok: shows the Accessibility hint a moment after the tap failed
             deadline: .now() + 3
         ) {
-            guard !Hotkeys.shared.isActive else { return }
+            guard manager.canStartKeys, !Hotkeys.shared.isActive else { return }
             HUD.shared.show("Keybinds unavailable: grant Accessibility", on: nil)
         }
     }
@@ -107,7 +107,7 @@ struct AppSurface: TilingSurface {
         Hotkeys.shared.setBindings(config.workspaceBindings, config: config, input: WindowManager.shared.input)
         ModeFX.shared.style = config.modeEffect
         MacKeyboard.shared.setting = config.keyboardFinish
-        Notifications.shared.setEnabled(config.tabNotificationBadges)
+        Notifications.shared.setEnabled(WindowManager.shared.isStarted && config.tabNotificationBadges)
         FocusDim.shared.configure(dim: config.dimOtherWindows, strength: config.dimStrength,
                                   blur: config.blurOtherWindows, radius: Int(config.blurRadius))
         FocusDim.shared.followWorkspace()
@@ -129,8 +129,8 @@ struct AppSurface: TilingSurface {
     var keybindsActive: Bool { Hotkeys.shared.isActive }
     var keysPaused: Bool { Hotkeys.shared.paused }
 
-    func setKeyTap(enabled: Bool) {
-        if enabled { Hotkeys.shared.restart() } else { Hotkeys.shared.disable() }
+    func retryKeyTap() {
+        Hotkeys.shared.restart()
     }
 
     func setKeyBinds(enabled: Bool) {
@@ -139,6 +139,11 @@ struct AppSurface: TilingSurface {
 
     func stop() {
         Hotkeys.shared.stop()
+        Switcher.shared.cancel()
+        KeyHelp.shared.hide()
+        abandonOverview()
+        FocusDim.shared.stop()
+        SplitHandle.shared.update(instant: true)
         Notifications.shared.setEnabled(false)
         TabStrips.shared.update(instant: true)
     }

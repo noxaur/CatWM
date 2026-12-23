@@ -13,7 +13,6 @@ import IOKit.hid
 
     package init(hotkeys: Hotkeys) {
         self.hotkeys = hotkeys
-        timer = Timer.onMain(every: 1.5, owner: self) { $0.tick() }
         terminateObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { [weak self] _ in onMainThread { self?.restore() } }
@@ -34,19 +33,29 @@ import IOKit.hid
         guard bound != isBound else { return }
         isBound = bound
         Self.setDelay(bound ? 0 : -1)
+        timer?.invalidate()
+        timer = nil
+        if bound {
+            startRaw()
+            timer = Timer.onMain(every: 1.5, owner: self) { $0.tick() }
+        } else {
+            stop()
+        }
     }
 
     private func refreshDelay() {
         if isBound { Self.setDelay(0) }
     }
 
-    private nonisolated static func setDelay(_ milliseconds: Int, wait: Bool = false) {
+    private static let delayQueue = DispatchQueue(label: "catwm.caps-lock", qos: .utility)
+
+    private static func setDelay(_ milliseconds: Int, wait: Bool = false) {
         let run: @Sendable () -> Void = {
             Process.runTool("/usr/bin/hidutil", ["property",
                                                  "--matching", "{\"PrimaryUsagePage\":1,\"PrimaryUsage\":6}",
                                                  "--set", "{\"CapsLockDelayOverride\":\(milliseconds)}"])
         }
-        if wait { run() } else { DispatchQueue.global(qos: .utility).async(execute: run) }
+        if wait { delayQueue.sync(execute: run) } else { delayQueue.async(execute: run) }
     }
 
     package func restore() {
@@ -66,9 +75,9 @@ import IOKit.hid
     private let grantedAtLaunch = Permission.grantedAtLaunch.contains(.inputMonitoring)
     private var rawMisses = 0
 
-    package func start() {
-        startRaw()
-        refreshDelay()
+    package func updateMonitoring(_ granted: Bool) {
+        guard isBound else { return }
+        if granted { startRaw() } else { stop() }
     }
 
     private func startRaw() {
@@ -93,7 +102,9 @@ import IOKit.hid
         }
     }
 
-    package func stop() {
+    private func stop() {
+        fired = false
+        held = false
         guard let hidManager else { return }
         IOHIDManagerRegisterInputValueCallback(hidManager, nil, nil)
         IOHIDManagerUnscheduleFromRunLoop(hidManager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
@@ -116,6 +127,7 @@ import IOKit.hid
     }
 
     private func rawDown() {
+        guard isBound, hidManager != nil else { return }
         held = true
         let now = ProcessInfo.processInfo.systemUptime
         if fired, now - slowAt < 0.3 { slowAt = 0; return }

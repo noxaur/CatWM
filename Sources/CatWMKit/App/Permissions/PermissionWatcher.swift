@@ -26,7 +26,7 @@ import SwiftUI
     }
 
     package init(read: @escaping @Sendable () -> Set<Permission> = { PermissionWatcher.check() },
-                 refreshScreenRecording: @escaping () -> Void = { ScreenRecording.shared.refresh() },
+                 refreshScreenRecording: @escaping () -> Void = {},
                  isWatched: @escaping @MainActor () -> Bool = { true }) {
         self.read = read
         self.refreshScreenRecording = refreshScreenRecording
@@ -36,7 +36,11 @@ import SwiftUI
 
     private init(atLaunch: Set<Permission>) {
         read = { PermissionWatcher.check() }
-        refreshScreenRecording = { ScreenRecording.shared.refresh() }
+        refreshScreenRecording = {
+            Task {
+                if await ScreenRecording.shared.refresh() { PermissionWatcher.shared.tick() }
+            }
+        }
         isWatched = { PermissionWatcher.userIsInSettings() }
         self.atLaunch = atLaunch
     }

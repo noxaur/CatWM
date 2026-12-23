@@ -8,35 +8,54 @@ package final class ScreenRecording: Sendable {
     private struct State {
         var granted = false
         var checking = false
+        var needsProbe = false
         var watching = false
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    private let preflight: @Sendable () -> Bool
+    private let probe: @Sendable () async -> Bool
+
+    package init(preflight: @escaping @Sendable () -> Bool = { CGPreflightScreenCaptureAccess() },
+                 probe: @escaping @Sendable () async -> Bool = {
+                     do {
+                         _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                         return true
+                     } catch {
+                         Log.debug("screen recording check failed: \(error.localizedDescription)")
+                         return false
+                     }
+                 }) {
+        self.preflight = preflight
+        self.probe = probe
+    }
 
     package var watching: Bool {
         get { state.withLock { $0.watching } }
         set { state.withLock { $0.watching = newValue } }
     }
 
-    package var isGranted: Bool { state.withLock { $0.granted } || CGPreflightScreenCaptureAccess() }
+    package var isGranted: Bool { state.withLock { $0.granted } || preflight() }
     @MainActor package var isTestDone: Bool { Instance.defaults.bool(forKey: DefaultsKey.screenRecordingTestDone) }
 
-    package func refresh() {
+    package func refresh() async -> Bool {
         let start = state.withLock { state in
-            guard state.watching, !state.granted, !state.checking,
-                  !CGPreflightScreenCaptureAccess() else { return false }
+            guard state.watching || state.needsProbe, !state.checking else { return false }
             state.checking = true
             return true
         }
-        guard start else { return }
-        Task {
-            let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let granted = content != nil
-            state.withLock { state in
-                state.granted = granted
-                state.checking = false
-                if state.granted { state.watching = false }
-            }
+        guard start else { return false }
+        let confirmed = preflight()
+        let fallback = confirmed ? false : await probe()
+        return state.withLock { state in
+            state.checking = false
+            guard state.watching || state.needsProbe else { return false }
+            let changed = state.granted != fallback
+            state.needsProbe = !confirmed && (state.needsProbe || fallback)
+            state.granted = fallback
+            if confirmed || fallback { state.watching = false }
+            return changed
         }
     }
 

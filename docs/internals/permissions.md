@@ -14,3 +14,11 @@ What the user sees does not change: in Settings the status updates within 1.5 s 
 - **A TCC change notification.** `tccd` contains `com.apple.tcc.access.changed` and `com.apple.tcc.registry.changed`, but changing a real permission to see who receives them needs the user's own settings, so no route was proven.
 
 `CatWMEngine` builds its watcher with the default `isWatched`, so an embedded host still polls every 1.5 s. A host's own windows are not CatWM's, and its reader may report state that no app switch shows.
+
+## Revocation and recovery
+
+macOS owns the permission decision. Only an explicit reset may clear it. Finishing a guide closes CatWM's panel and leaves System Settings under the user's control.
+
+Losing Accessibility stops tiling in both the app and embedded mode. Disabling the keyboard tap alone would leave swipe and raw Caps Lock listeners running. The manager keeps the config watcher and socket alive, skips restoration writes while access is denied, and scans again on grant if tiling is still enabled. The active key tap owns the Caps Lock listener and delay override, so loading binds alone cannot change keyboard behavior.
+
+ScreenCaptureKit can see a new grant before Core Graphics preflight does. CatWM probes only for a requested grant or to recheck that fallback. Once preflight confirms access it owns subsequent checks, so an earlier success cannot mask revocation.

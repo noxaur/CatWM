@@ -21,7 +21,7 @@ extension WindowManager {
     }
 
     package func startTiling() {
-        guard !isStarted else { return }
+        guard !isStarted, mayTile() else { return }
         startEngine()
         loadWorkspaces()
         if config.features.contains(.tabGroups) { loadTabs() }
@@ -42,7 +42,7 @@ extension WindowManager {
 
         if !embedded { prepareFocusSink() }
         requestFocusObservation()
-        refresh()
+        if scanner.lastScan == 0 { refresh() } else { scheduleRefresh(after: 0) }
         for delay in [0.5, 1.5, 3.0, 6.0] {
             DispatchQueue.main.asyncAfter( // style-ok: apps at login become readable with no event
                 deadline: .now() + delay
@@ -75,6 +75,7 @@ extension WindowManager {
 
     package func stopTiling(then done: @escaping () -> Void = {}) {
         guard isStarted else { return done() }
+        isStarted = false
         surface.stop()
         nativeGestures.stop()
         dockWindowPull.stop()
@@ -93,7 +94,11 @@ extension WindowManager {
         refreshWork?.cancel()
         refreshWork = nil
         crowdWork.cancel()
-        isStarted = false
+        guard mayTile() else {
+            cancelFocusRequest()
+            windows.keys.forEach { animator.cancel($0) }
+            return done()
+        }
         restoreHiddenWindows { [weak self] in
             self?.windows.keys.forEach { self?.animator.cancel($0) }
             done()
@@ -248,7 +253,7 @@ extension WindowManager {
     }
 
     package func startMouseTaps(logFailure: Bool = false) {
-        guard input.mouseTaps else { return }
+        guard isStarted, mayTile(), input.mouseTaps else { return }
         if config.features.contains(.gestures) { nativeGestures.start() }
         guard config.features.contains(.mouse), !dockWindowPull.isInstalled else { return }
         if dockWindowPull.start() {
@@ -258,10 +263,16 @@ extension WindowManager {
         }
     }
 
-    package func setInputTaps(enabled: Bool) {
-        surface.setKeyTap(enabled: enabled)
-        dockWindowPull.setEnabled(enabled)
-        nativeGestures.setEnabled(enabled)
-        Log.info("input taps \(enabled ? "on" : "off")")
+    package func accessibilityChanged() {
+        if mayTile() { start() } else { stopTiling() }
+    }
+
+    package var canStartKeys: Bool {
+        isStarted && mayTile() && input.keys && config.features.contains(.keys)
+    }
+
+    package func retryInput() {
+        if canStartKeys, !surface.keybindsActive { surface.retryKeyTap() }
+        startMouseTaps()
     }
 }

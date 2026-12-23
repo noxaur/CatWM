@@ -7,10 +7,17 @@ extension Hotkeys {
         helpKey = config.keyboardHelpKey
         tables = [:]
         for bind in list { tables[bind.submap, default: [:]][Self.key(bind.keyCode, bind.mods)] = bind }
-        if input.capsLock {
-            chord.setBound(list.contains { $0.keyCode == CapsLockChord.keyCode })
-        }
+        updateCapsLock()
         if !submap.isEmpty, tables[submap] == nil { setSubmap("") }
+    }
+
+    private func updateCapsLock() {
+        if capsLock, input.capsLock, isActive,
+           tables.values.contains(where: { $0.values.contains { $0.keyCode == CapsLockChord.keyCode } }) {
+            chord.setBound(true)
+        } else {
+            existingChord?.setBound(false)
+        }
     }
 
     package func setSubmap(_ name: String) {
@@ -43,7 +50,7 @@ extension Hotkeys {
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, newTap, 0), .commonModes)
         CGEvent.tapEnable(tap: newTap, enable: true)
         startSwipes()
-        if capsLock { chord.start() }
+        updateCapsLock()
         return true
     }
 
@@ -52,7 +59,8 @@ extension Hotkeys {
         tap = nil
         if let swipeMonitor { NSEvent.removeMonitor(swipeMonitor) }
         swipeMonitor = nil
-        if capsLock { chord.stop() }
+        capsLock = false
+        existingChord?.setBound(false)
         setSubmap("")
     }
 
@@ -126,19 +134,13 @@ extension Hotkeys {
     package func restart() {
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: true)
-            if CGEvent.tapIsEnabled(tap: tap) { return }
-            CFMachPortInvalidate(tap)
-            self.tap = nil
+            if CGEvent.tapIsEnabled(tap: tap) { updateCapsLock(); return }
+            stop()
         }
         start(input: input)
     }
 
     package func reenable() { if let tap { CGEvent.tapEnable(tap: tap, enable: true) } }
-
-    package func disable() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        setSubmap("")
-    }
 
     package func observe(_ type: CGEventType, _ event: CGEvent) {
         guard type == .flagsChanged else { tapDown = nil; return }

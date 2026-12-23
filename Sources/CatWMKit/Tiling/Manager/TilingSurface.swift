@@ -11,7 +11,7 @@ import AppKit
     func leaveMode()
     var keybindsActive: Bool { get }
     var keysPaused: Bool { get }
-    func setKeyTap(enabled: Bool)
+    func retryKeyTap()
     func setKeyBinds(enabled: Bool)
     func stop()
 
@@ -57,7 +57,7 @@ package struct HeadlessSurface: TilingSurface {
     package func leaveMode() {}
     package var keybindsActive: Bool { false }
     package var keysPaused: Bool { false }
-    package func setKeyTap(enabled _: Bool) {}
+    package func retryKeyTap() {}
     package func setKeyBinds(enabled _: Bool) {}
     package func stop() {}
     package func tilesDidChange(instant _: Bool) {}

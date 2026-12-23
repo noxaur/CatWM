@@ -31,9 +31,8 @@ struct EngineSurface: TilingSurface {
     var keybindsActive: Bool { Hotkeys.shared.isActive }
     var keysPaused: Bool { Hotkeys.shared.paused }
 
-    func setKeyTap(enabled: Bool) {
-        guard Hotkeys.shared.tap != nil else { return }
-        if enabled { Hotkeys.shared.restart() } else { Hotkeys.shared.disable() }
+    func retryKeyTap() {
+        Hotkeys.shared.restart()
     }
 
     func showHUD(_: String, layout _: Layout?, on _: NSScreen?) {}

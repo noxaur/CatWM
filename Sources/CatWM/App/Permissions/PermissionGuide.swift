@@ -23,21 +23,13 @@ extension Permission {
 
     @MainActor func request() {
         guard !isGranted else { return }
-        if self == .screenRecording { ScreenRecording.shared.watching = true }
         PermissionGuide.shared.show(self)
     }
 
     @MainActor func reset() {
+        guard Instance.scope == nil else { return }
         Process.runTool("/usr/bin/tccutil", ["reset", tccService, Bundle.main.bundleIdentifier ?? "local.catwm"])
         PermissionGuide.shared.show(self)
-    }
-
-    static func closeSettingsWindows() {
-        let settings = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences")
-        guard let app = settings.first else { return }
-        for window in axApp(app.processIdentifier).elements(kAXWindowsAttribute) {
-            window.element(kAXCloseButtonAttribute)?.perform(kAXPressAction)
-        }
     }
 }
 
@@ -55,6 +47,7 @@ extension Permission {
 
     func show(_ kind: Permission, scoped: Bool = Instance.scope != nil) {
         guard !scoped else { return Log.info("permissions: no prompt for \(kind.title) in a scoped instance") }
+        ScreenRecording.shared.watching = kind == .screenRecording
         self.kind = kind
         Task { @MainActor in flow.authorize(pane: kind.pane, suggestedAppURLs: [Bundle.main.bundleURL]) }
     }
@@ -62,8 +55,8 @@ extension Permission {
     func granted(_ granted: Permission) {
         guard kind == granted else { return }
         kind = nil
+        ScreenRecording.shared.watching = false
         Task { @MainActor in flow.closePanel() }
-        Permission.closeSettingsWindows()
         onGranted?()
     }
 }

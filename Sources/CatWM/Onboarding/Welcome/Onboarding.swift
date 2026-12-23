@@ -90,7 +90,6 @@ import SwiftUI
         if welcomeModel.login != login { welcomeModel.login = login }
         if login, openedLoginItems {
             openedLoginItems = false
-            if accessibility { Permission.closeSettingsWindows() }
             welcome?.makeKeyAndOrderFront(nil)
         }
     }

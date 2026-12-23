@@ -17,7 +17,7 @@ private final class RecordingSurface: TilingSurface {
     func leaveMode() {}
     var keybindsActive: Bool { false }
     var keysPaused: Bool { false }
-    func setKeyTap(enabled _: Bool) {}
+    func retryKeyTap() { calls.append("retry") }
     func setKeyBinds(enabled _: Bool) {}
     func stop() {}
     func tilesDidChange(instant _: Bool) {}
@@ -50,6 +50,42 @@ private final class RecordingSurface: TilingSurface {
 }
 
 @Suite @MainActor struct TilingSurfaceTests {
+    @Test func retryRespectsTilingKeysAndAccessibility() {
+        let manager = WindowManager(config: .parse(defaultText))
+        let surface = RecordingSurface()
+        manager.surface = surface
+        manager.config.features.remove(.mouse)
+        manager.config.features.remove(.gestures)
+        manager.retryInput()
+        manager.startEngine()
+        manager.mayTile = { false }
+        manager.retryInput()
+        manager.mayTile = { true }
+        manager.config.features.remove(.keys)
+        manager.retryInput()
+        #expect(surface.calls.isEmpty)
+        manager.config.features.insert(.keys)
+        manager.retryInput()
+        #expect(surface.calls == ["retry"])
+    }
+
+    @Test func stoppingDimmingReleasesItsObserversAndMouseMonitor() {
+        let dim = FocusDim()
+        dim.observe()
+        #expect(!dim.notificationObservers.isEmpty)
+        dim.stop()
+        #expect(dim.notificationObservers.isEmpty)
+        #expect(dim.mouseMonitor == nil)
+    }
+
+    @Test func loadingCapsLockBindsDoesNotStartInput() {
+        let keys = Hotkeys()
+        let config = Config.parse("bind = SUPER, capslock, movefocus, l")
+        #expect(config.bindings.first?.keyCode == CapsLockChord.keyCode)
+        keys.setBindings(config.bindings, config: config, input: GlobalInput(scope: nil, keys: nil))
+        #expect(keys.existingChord == nil)
+    }
+
     @Test @MainActor func theEngineRunsHeadlessByDefault() {
         #expect(WindowManager(config: .parse(defaultText)).surface is HeadlessSurface)
     }

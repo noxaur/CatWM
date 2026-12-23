@@ -145,7 +145,7 @@ import SwiftUI
         WindowManager.shared.switchTo(item)
     }
 
-    private func cancel() {
+    func cancel() {
         guard active else { return }
         active = false
         showWork.cancel()

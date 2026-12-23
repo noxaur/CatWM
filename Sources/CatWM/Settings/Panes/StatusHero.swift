@@ -27,9 +27,9 @@ struct StatusHero: View {
                         .contentTransition(.numericText())
                 }
                 Spacer(minLength: 0)
-                if status.trusted && !status.keybindsActive {
+                if status.trusted && !status.keybindsActive && WindowManager.shared.canStartKeys {
                     OButton("Retry", icon: "arrow.clockwise", size: .small) {
-                        Hotkeys.shared.restart(); settingsUI.refreshStatus()
+                        WindowManager.shared.retryInput(); settingsUI.refreshStatus()
                     }
                 }
             }

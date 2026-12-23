@@ -154,8 +154,9 @@ import AppKit
         if embedded, name == WindowActions.exit.name {
             return "`exit` is not available in embedded mode: the host owns the process"
         }
-        if let feature = Self.feature(of: name), !config.features.contains(feature) {
-            return "`\(name)` needs `\(feature.path)`, which is off"
+        if let feature = Self.feature(of: name) {
+            guard config.features.contains(feature) else { return "`\(name)` needs `\(feature.path)`, which is off" }
+            guard mayTile() else { return "`\(name)` needs Accessibility permission" }
         }
         guard let scope, !scope.allows(command) else { return nil }
         return "`\(name)` is not available in a scoped instance: "

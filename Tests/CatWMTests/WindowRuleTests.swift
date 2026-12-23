@@ -90,6 +90,22 @@ import Testing
         })
     }
 
+    @Test func aRuleSavedWithoutAccessibilityRunsWhenTilingResumes() async throws {
+        let world = try makeWorld()
+        let id = world.fake.addWindow(bundleID: app)
+        #expect(await world.fake.settle(world.manager))
+        world.manager.mayTile = { false }
+        world.manager.accessibilityChanged()
+        let before = world.fake.frame(of: id)
+        try save(world, "catwm.windows({ app: \"\(app)\" }, (win) => {",
+                 "  win.float()", "  win.size = { width: 600, height: 400 }", "  win.position = \"center\"", "})")
+        #expect(world.fake.frame(of: id) == before)
+        world.manager.mayTile = { true }
+        world.manager.startEngine()
+        #expect(await world.fake.settle(world.manager))
+        #expect(world.fake.frame(of: id) == centered(CGSize(width: 600, height: 400)))
+    }
+
     @Test func aKeyFunctionActsOnTheWindowFocusedAtThePress() async throws {
         let world = try makeWorld("catwm.bind([\"alt\"], \"c\", () => { catwm.window.focused.float() })")
         let pressed = world.fake.addWindow(bundleID: app)

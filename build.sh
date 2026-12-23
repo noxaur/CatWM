@@ -63,20 +63,33 @@ APP=build/CatWM.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 cp ".build/$CONFIG/CatWM" "$APP/Contents/MacOS/"
-SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
-if [ -z "$SDK_VERSION" ]; then
-  echo "build: cannot read the macOS SDK version; macOS would draw the app with the old pre-26 look" >&2
-  exit 1
-fi
-xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace \
-  -output "$APP/Contents/MacOS/CatWM" "$APP/Contents/MacOS/CatWM"
-STAMPED=$(xcrun vtool -show-build "$APP/Contents/MacOS/CatWM" | awk '$1 == "sdk" { print $2 }')
-if [ "$STAMPED" != "$SDK_VERSION" ]; then
-  echo "build: the app is stamped with SDK '$STAMPED', not $SDK_VERSION; macOS would draw it with the old pre-26 look" >&2
-  exit 1
-fi
 cp Info.plist "$APP/Contents/"
 PLIST="$APP/Contents/Info.plist"
+BINARY="$APP/Contents/MacOS/CatWM"
+MINIMUM=$(plutil -extract LSMinimumSystemVersion raw "$PLIST")
+SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+check_build_version() {
+  VERSION=$(xcrun vtool -show-build "$BINARY")
+  TARGET=$(echo "$VERSION" | awk '$1 == "minos" { print $2 }')
+  STAMPED=$(echo "$VERSION" | awk '$1 == "sdk" { print $2 }')
+  if [ -z "$TARGET" ] || [ "$TARGET" != "$MINIMUM" ]; then
+    echo "build: executable targets macOS '$TARGET' but Info.plist requires '$MINIMUM'" >&2
+    exit 1
+  fi
+}
+check_build_version
+if [ -z "$SDK_VERSION" ]; then
+  echo "build: cannot read the macOS SDK version" >&2
+  exit 1
+fi
+if [ "$STAMPED" != "$SDK_VERSION" ]; then
+  xcrun vtool -set-build-version macos "$TARGET" "$SDK_VERSION" -replace -output "$BINARY" "$BINARY"
+  check_build_version
+  if [ "$STAMPED" != "$SDK_VERSION" ]; then
+    echo "build: the app is stamped with SDK '$STAMPED', expected $SDK_VERSION" >&2
+    exit 1
+  fi
+fi
 BUILD=$(git rev-list --count HEAD)
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST"
 if [ -n "$CATWM_CHANNEL" ]; then

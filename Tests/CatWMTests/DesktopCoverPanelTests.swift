@@ -11,6 +11,19 @@ struct DesktopCoverPanelTests {
         return try #require(Screen.all().first)
     }
 
+    @Test(.enabled(if: CGPreflightScreenCaptureAccess()))
+    func menuBarCaptureUsesTheSameStripWithBothScreenCaptureKitAPIs() async throws {
+        let screen = try screen()
+        let strip = CGRect(origin: screen.frame.origin, size: CGSize(width: screen.frame.width, height: 24))
+        let current = try await DesktopMenuBarCover.displayImage(id: screen.id, frame: strip)
+        let filtered = try await DesktopMenuBarCover.filteredImage(id: screen.id, size: strip.size)
+        let image = try #require(current)
+        let fallback = try #require(filtered)
+        #expect(image.width == fallback.width)
+        #expect(image.height == fallback.height)
+        #expect(abs(CGFloat(image.width) * strip.height - CGFloat(image.height) * strip.width) <= strip.width)
+    }
+
     @Test func aPreparedPanelStaysHiddenAndReturnsToThePool() throws {
         let screen = try screen()
         let focus = NSWorkspace.shared.frontmostApplication?.processIdentifier

@@ -1,14 +1,12 @@
 import AppKit
+import ScreenCaptureKit
 
 @MainActor package final class DesktopMenuBarCover {
     package static let shared = DesktopMenuBarCover()
-    private typealias Capture = @convention(c) (CGDirectDisplayID, CGRect) -> Unmanaged<CGImage>?
     private typealias Connection = @convention(c) (Int32, UnsafeMutablePointer<Int32>) -> Int32
     private typealias CaptureWindows = @convention(c) (
         Int32, UnsafePointer<UInt32>, Int32, UInt32, CGRect
     ) -> Unmanaged<CFArray>?
-    private nonisolated static let captureImage: Capture? = symbol(
-        "CGDisplayCreateImageForRect", in: "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
     private nonisolated static let newConnection: Connection? = symbol("SLSNewConnection")
     private nonisolated static let connection: Int32? = {
         var connection: Int32 = 0
@@ -18,13 +16,8 @@ import AppKit
     private nonisolated static let captureWindows: CaptureWindows? = symbol("SLSHWCaptureWindowListInRect")
 
     package func prepare() {
-        let display = CGMainDisplayID()
         Task { @MainActor in
             if let screen = Screen.all().first { prewarm(on: screen) }
-        }
-        DispatchQueue.global(qos: .userInteractive).async {
-            guard Permission.screenRecording.isGranted, let captureImage = Self.captureImage else { return }
-            _ = captureImage(display, CGRect(x: 0, y: 0, width: 1, height: 1))?.takeRetainedValue()
         }
     }
 
@@ -95,13 +88,39 @@ import AppKit
 
     private static func image(on screen: Screen) -> Task<CGImage?, Never>? {
         let height = menuHeight(screen)
-        guard height > 0, let captureImage else { return nil }
-        let id = screen.id, rect = CGRect(x: 0, y: 0, width: screen.frame.width, height: height)
-        let global = rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
+        guard height > 0 else { return nil }
+        let id = screen.id
+        let global = CGRect(origin: screen.frame.origin, size: CGSize(width: screen.frame.width, height: height))
         return Task.detached(priority: .userInitiated) {
             guard !Task.isCancelled, Permission.screenRecording.isGranted, !Task.isCancelled else { return nil }
-            return windowsImage(in: global) ?? captureImage(id, rect)?.takeRetainedValue()
+            if let image = windowsImage(in: global) { return image }
+            guard !Task.isCancelled else { return nil }
+            do {
+                return try await displayImage(id: id, frame: global)
+            } catch {
+                Log.info("native workspaces: menu bar capture unavailable: \(error.localizedDescription)")
+                return nil
+            }
         }
+    }
+
+    nonisolated static func displayImage(id: CGDirectDisplayID, frame: CGRect) async throws -> CGImage? {
+        if #available(macOS 15.2, *) {
+            return try await SCScreenshotManager.captureImage(in: frame)
+        }
+        return try await filteredImage(id: id, size: frame.size)
+    }
+
+    nonisolated static func filteredImage(id: CGDirectDisplayID, size: CGSize) async throws -> CGImage? {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == id }), !Task.isCancelled else { return nil }
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let config = SCStreamConfiguration()
+        config.sourceRect = CGRect(origin: .zero, size: size)
+        config.width = Int(size.width * CGFloat(filter.pointPixelScale))
+        config.height = Int(size.height * CGFloat(filter.pointPixelScale))
+        config.showsCursor = false
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
     private nonisolated static func windowsImage(in rect: CGRect) -> CGImage? {

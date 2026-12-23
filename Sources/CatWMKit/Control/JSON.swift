@@ -60,9 +60,9 @@ public enum JSON: Equatable, Codable, Sendable {
             let reference = tree as AnyObject
             let type = CFGetTypeID(reference)
             if type == CFBooleanGetTypeID() {
-                self = .bool(CFBooleanGetValue(unsafeBitCast(reference, to: CFBoolean.self)))
+                self = .bool(CFBooleanGetValue(unsafeDowncast(reference, to: CFBoolean.self)))
             } else if type == CFNumberGetTypeID(),
-                      let number = Self.number(unsafeBitCast(reference, to: CFNumber.self)) {
+                      let number = Self.number(unsafeDowncast(reference, to: CFNumber.self)) {
                 self = number
             } else {
                 return nil

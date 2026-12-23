@@ -16,7 +16,7 @@ extension FakeBackend {
         configure(&config)
         let manager = WindowManager(backend: self, config: config)
         manager.animator = Animator(backend: self, now: clock.now, delay: clock.delay)
-        state.withLockUnchecked { $0.clockedAnimators.insert(ObjectIdentifier(manager.animator)) }
+        _ = state.withLockUnchecked { $0.clockedAnimators.insert(ObjectIdentifier(manager.animator)) }
         manager.startEngine()
         return manager
     }
